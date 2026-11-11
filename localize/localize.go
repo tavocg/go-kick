@@ -11,8 +11,8 @@ import (
 
 // Localizer stores parsed translations and is safe for concurrent use.
 type Localizer struct {
-	matcher language.Matcher
-	bundles []map[string]message
+	matcher    language.Matcher
+	localizers []func(string, ...any) string
 }
 
 // NewLocalizer parses bundles indexed by language tag, then by message key.
@@ -24,7 +24,8 @@ func NewLocalizer(bundles map[string]map[string]string) (*Localizer, error) {
 	}
 	names := slices.Sorted(maps.Keys(bundles))
 	tags := make([]language.Tag, len(names))
-	l := &Localizer{bundles: make([]map[string]message, len(names))}
+	l := &Localizer{localizers: make([]func(string, ...any) string, len(names))}
+	var fallback map[string]message
 	seen := make(map[language.Tag]bool)
 	for i, name := range names {
 		tag, err := language.Parse(name)
@@ -43,7 +44,10 @@ func NewLocalizer(bundles map[string]map[string]string) (*Localizer, error) {
 			}
 			messages[key] = m
 		}
-		tags[i], l.bundles[i] = tag, messages
+		if i == 0 {
+			fallback = messages
+		}
+		tags[i], l.localizers[i] = tag, localizerFunc(messages, fallback)
 	}
 	l.matcher = language.NewMatcher(tags)
 	return l, nil
@@ -58,7 +62,10 @@ func (l *Localizer) LocalizerFunc(header string) func(string, ...any) string {
 	if header != "" {
 		_, index = language.MatchStrings(l.matcher, header)
 	}
-	selected, fallback := l.bundles[index], l.bundles[0]
+	return l.localizers[index]
+}
+
+func localizerFunc(selected, fallback map[string]message) func(string, ...any) string {
 	return func(key string, args ...any) string {
 		m, ok := selected[key]
 		if !ok {

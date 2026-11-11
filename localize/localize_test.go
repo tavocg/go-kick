@@ -1,6 +1,7 @@
 package localize
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 )
@@ -66,10 +67,11 @@ func TestConcurrentUseAndInputIsolation(t *testing.T) {
 	delete(bundles, "en")
 	translate := l.LocalizerFunc("")
 	var wg sync.WaitGroup
-	for range 16 {
+	for i := range 16 {
+		name := strconv.Itoa(i)
 		wg.Go(func() {
 			for range 100 {
-				if got := translate("hello", struct{ Name string }{"Ana"}); got != "Hello, Ana!" {
+				if got := translate("hello", struct{ Name string }{name}); got != "Hello, "+name+"!" {
 					t.Errorf("got %q", got)
 				}
 				if got := l.LocalizerFunc("en")("plain"); got != "Hello!" {
@@ -79,6 +81,28 @@ func TestConcurrentUseAndInputIsolation(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestTranslationResultsRemainIndependent(t *testing.T) {
+	l, err := NewLocalizer(map[string]map[string]string{
+		"en": {"hello": "Hello, {{.}}!", "broken": "partial {{.Missing}}"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	translate := l.LocalizerFunc("")
+	first := translate("hello", "Ana")
+	for range 100 {
+		if got := translate("broken", struct{}{}); got != "broken" {
+			t.Fatalf("failed template returned %q", got)
+		}
+		if got := translate("hello", "Luis"); got != "Hello, Luis!" {
+			t.Fatalf("subsequent translation returned %q", got)
+		}
+	}
+	if first != "Hello, Ana!" {
+		t.Fatalf("previous result changed to %q", first)
+	}
 }
 
 func TestInvalidBundles(t *testing.T) {
