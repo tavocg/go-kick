@@ -23,12 +23,10 @@ Los headers mayores de 1024 bytes usan el idioma predeterminado sin parsearse.
 Configura el límite con `localize.NewLocalizer(bundles, localize.WithMaxHeaderBytes(512))`.
 El valor `0` desactiva el límite; los negativos devuelven un error.
 
-Para repetir una clave o escribir directamente a un destino:
+Para escribir directamente a un destino:
 
 ```go
 tr := l.NewTranslator("es")
-msg := tr.Message("hello")
-msg.Render(struct{ Name string }{"Ana"})
 err = tr.WriteTo(w, "hello", struct{ Name string }{"Ana"}) // w es io.Writer
 ```
 

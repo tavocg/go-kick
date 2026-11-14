@@ -18,7 +18,6 @@ func BenchmarkOutput(b *testing.B) {
 	}
 	tr := l.NewTranslator("es")
 	translate := tr.Translate
-	prepared := tr.Message("hello")
 	for _, size := range []struct{ name, value string }{{"Short", "Ana"}, {"Long", strings.Repeat("x", 2048)}} {
 		b.Run(size.name, func(b *testing.B) {
 			data := struct{ Name string }{size.value}
@@ -32,12 +31,6 @@ func BenchmarkOutput(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
 					benchmarkString = tr.Translate("hello", data)
-				}
-			})
-			b.Run("Prepared", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
-					benchmarkString = prepared.Render(data)
 				}
 			})
 			b.Run("Writer", func(b *testing.B) {
