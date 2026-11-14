@@ -1,6 +1,9 @@
 package localize
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func benchmarkBundles() map[string]map[string]string {
 	return map[string]map[string]string{
@@ -19,16 +22,20 @@ func BenchmarkNewLocalizer(b *testing.B) {
 	}
 }
 
-func BenchmarkLocalizerFunc(b *testing.B) {
+func BenchmarkNewTranslator(b *testing.B) {
 	l, err := NewLocalizer(benchmarkBundles())
 	if err != nil {
 		b.Fatal(err)
 	}
-	for _, header := range []string{"", "es-CR,es;q=0.9,en;q=0.8"} {
-		b.Run(header, func(b *testing.B) {
+	for _, tc := range []struct{ name, header string }{
+		{"empty", ""},
+		{"weighted", "es-CR,es;q=0.9,en;q=0.8"},
+		{"oversized", strings.Repeat("es,", 1024) + "en"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				l.LocalizerFunc(header)
+				l.NewTranslator(tc.header)
 			}
 		})
 	}
@@ -39,7 +46,7 @@ func BenchmarkTranslate(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	translate := l.LocalizerFunc("es-CR,es;q=0.9,en;q=0.8")
+	translate := l.NewTranslator("es-CR,es;q=0.9,en;q=0.8").Translate
 	for _, tc := range []struct {
 		key  string
 		args []any

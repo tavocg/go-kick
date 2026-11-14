@@ -16,18 +16,18 @@ func TestLocalizer(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		header, key, want string
-		args              []any
+		data              any
 	}{
-		{"es-CR, en;q=0.5", "hello", "¡Hola, Ana!", []any{struct{ Name string }{"Ana"}}},
-		{"es;q=0.2,en;q=0.9", "hello", "Hello, Ana!", []any{struct{ Name string }{"Ana"}}},
+		{"es-CR, en;q=0.5", "hello", "¡Hola, Ana!", struct{ Name string }{"Ana"}},
+		{"es;q=0.2,en;q=0.9", "hello", "Hello, Ana!", struct{ Name string }{"Ana"}},
 		{"es", "fallback", "Default", nil},
 		{"", "fallback", "Default", nil},
 		{"???", "fallback", "Default", nil},
 		{"es", "unknown", "unknown", nil},
-		{"es", "hello", "hello", []any{struct{ Other string }{}}},
+		{"es", "hello", "hello", struct{ Other string }{}},
 		{"en", "args", "name: Ana", []any{"name", "Ana"}},
 	} {
-		if got := l.LocalizerFunc(tc.header)(tc.key, tc.args...); got != tc.want {
+		if got := l.NewTranslator(tc.header).Translate(tc.key, tc.data); got != tc.want {
 			t.Errorf("header=%q key=%q: got %q, want %q", tc.header, tc.key, got, tc.want)
 		}
 	}
@@ -51,7 +51,7 @@ func TestMessageSemantics(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := l.LocalizerFunc("")("key", tc.data); got != tc.want {
+		if got := l.NewTranslator("").Translate("key", tc.data); got != tc.want {
 			t.Errorf("text=%q: got %q, want %q", tc.text, got, tc.want)
 		}
 	}
@@ -65,7 +65,7 @@ func TestConcurrentUseAndInputIsolation(t *testing.T) {
 	}
 	bundles["en"]["plain"] = "changed"
 	delete(bundles, "en")
-	translate := l.LocalizerFunc("")
+	translate := l.NewTranslator("").Translate
 	var wg sync.WaitGroup
 	for i := range 16 {
 		name := strconv.Itoa(i)
@@ -74,7 +74,7 @@ func TestConcurrentUseAndInputIsolation(t *testing.T) {
 				if got := translate("hello", struct{ Name string }{name}); got != "Hello, "+name+"!" {
 					t.Errorf("got %q", got)
 				}
-				if got := l.LocalizerFunc("en")("plain"); got != "Hello!" {
+				if got := l.NewTranslator("en").Translate("plain", nil); got != "Hello!" {
 					t.Errorf("input mutation affected translation: %q", got)
 				}
 			}
@@ -90,7 +90,7 @@ func TestTranslationResultsRemainIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	translate := l.LocalizerFunc("")
+	translate := l.NewTranslator("").Translate
 	first := translate("hello", "Ana")
 	for range 100 {
 		if got := translate("broken", struct{}{}); got != "broken" {

@@ -12,8 +12,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	translate := l.LocalizerFunc("es-CR,es;q=0.9,en;q=0.8")
-	fmt.Println(translate("hello", struct{ Name string }{Name: "Ana"}))
-	fmt.Println(translate("location", struct{ Name string }{"Ana"}, struct{ City string }{"San José"}))
-	fmt.Println(translate("names", []string{"Ana", "Luis"}))
+	tr := l.NewTranslator("es-CR,es;q=0.9,en;q=0.8")
+	fmt.Println(tr.Translate("hello", struct{ Name string }{Name: "Ana"}))
+	fmt.Println(tr.Translate("location", struct{ Name string }{"Ana"}, struct{ City string }{"San José"}))
+	fmt.Println(tr.Translate("names", []string{"Ana", "Luis"}))
 }
