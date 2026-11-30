@@ -1,12 +1,10 @@
-// Package i18n loads the example's translations.
+// Package i18n registers the example's translations at startup.
 package i18n
 
 import "github.com/tavocg/go-kick/localize"
 
-// Load builds the localizer once at application startup.
-func Load() (*localize.Localizer, error) {
-	return localize.NewLocalizer(map[string]map[string]string{
-		"en": en(),
-		"es": es(),
-	})
+func register(tag string, messages map[string]string) {
+	if err := localize.AddLanguages(map[string]map[string]string{tag: messages}); err != nil {
+		panic(err)
+	}
 }

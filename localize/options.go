@@ -2,18 +2,23 @@ package localize
 
 import "fmt"
 
-// LocalizerOpt configures a Localizer during construction.
-type LocalizerOpt func(*Localizer) error
+// SetMaxHeaderBytes sets the header length limit on the [Default] Localizer.
+func SetMaxHeaderBytes(limit int) error {
+	return Default().SetMaxHeaderBytes(limit)
+}
 
-// WithMaxHeaderBytes sets the maximum Accept-Language header length in bytes.
-// The default is 1024. Zero disables the limit; negative values cause
-// NewLocalizer to return an error. Oversized headers use the default language.
-func WithMaxHeaderBytes(limit int) LocalizerOpt {
-	return func(l *Localizer) error {
-		if limit < 0 {
-			return fmt.Errorf("localize: header byte limit must not be negative: %d", limit)
-		}
-		l.maxHeaderBytes = limit
-		return nil
+// SetMaxHeaderBytes sets the maximum Accept-Language header length in bytes.
+// Oversized headers use the default language. The initial limit is 1024.
+// Zero disables the limit. Negative values return an error.
+func (l *Localizer) SetMaxHeaderBytes(limit int) error {
+	if limit < 0 {
+		return fmt.Errorf("localize: header byte limit must not be negative: %d", limit)
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	next := *l.current()
+	next.maxHeaderBytes = limit
+	l.snapshot.Store(&next)
+	return nil
 }
