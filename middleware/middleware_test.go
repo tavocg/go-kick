@@ -134,3 +134,31 @@ func TestReloadStream(t *testing.T) {
 		t.Fatalf("stream body = %q, err = %v", body, err)
 	}
 }
+
+func TestReloadFlushAndBufferReuse(t *testing.T) {
+	h := middleware.Reload(t.Context())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "")
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<body>")
+		w.Write([]byte(r.URL.Path))
+		io.WriteString(w, "</body>")
+		if r.URL.Path == "/stream" {
+			if err := http.NewResponseController(w).Flush(); err != nil {
+				t.Fatal(err)
+			}
+			io.WriteString(w, "tail")
+		}
+	}))
+	for _, path := range []string{"/page", "/stream", "/other"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		body := w.Body.String()
+		if path == "/stream" {
+			if !w.Flushed || body != "<body>/stream</body>tail" {
+				t.Fatalf("flushed response = %q", body)
+			}
+		} else if !strings.HasPrefix(body, "<body>"+path+"<script>") || !strings.HasSuffix(body, "</script></body>") {
+			t.Errorf("%s returned %q", path, body)
+		}
+	}
+}

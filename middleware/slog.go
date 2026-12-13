@@ -4,6 +4,7 @@
 package middleware
 
 import (
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -62,6 +63,13 @@ func (w *statusWriter) Write(p []byte) (int, error) {
 		w.status = http.StatusOK
 	}
 	return w.ResponseWriter.Write(p)
+}
+
+func (w *statusWriter) WriteString(s string) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return io.WriteString(w.ResponseWriter, s)
 }
 
 func (w *statusWriter) FlushError() error {

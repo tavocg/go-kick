@@ -3,7 +3,10 @@
 
 package middleware
 
-import "net/http"
+import (
+	"io"
+	"net/http"
+)
 
 // NotFound serves the supplied page when the wrapped handler returns a 404.
 // The page controls the replacement headers, status and body.
@@ -43,6 +46,14 @@ func (w *notFoundWriter) Write(p []byte) (int, error) {
 	}
 	w.wroteHeader = true
 	return w.ResponseWriter.Write(p)
+}
+
+func (w *notFoundWriter) WriteString(s string) (int, error) {
+	if w.replaced {
+		return len(s), nil
+	}
+	w.wroteHeader = true
+	return io.WriteString(w.ResponseWriter, s)
 }
 
 func (w *notFoundWriter) FlushError() error {

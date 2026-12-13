@@ -8,9 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,7 +72,7 @@ func serveReload(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 // switches to streaming and sends the original response.
 type injectWriter struct {
 	http.ResponseWriter
-	body      bytes.Buffer
+	body      *bytes.Buffer
 	status    int
 	streaming bool
 }
@@ -86,28 +88,67 @@ func (w *injectWriter) WriteHeader(status int) {
 	w.status = status
 }
 
+var htmlBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
 func (w *injectWriter) Write(p []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	if !w.streaming && w.body.Len() == 0 && len(p) > 0 {
-		h := w.Header()
-		contentType := h.Get("Content-Type")
-		if _, set := h["Content-Type"]; !set && h.Get("Content-Encoding") == "" {
-			contentType = http.DetectContentType(p)
-			h.Set("Content-Type", contentType)
-		}
-		mediaType, _, _ := strings.Cut(contentType, ";")
-		if !strings.EqualFold(strings.TrimSpace(mediaType), "text/html") ||
-			h.Get("Content-Encoding") != "" || w.status == http.StatusPartialContent ||
-			w.status < 200 || w.status == http.StatusNoContent || w.status == http.StatusNotModified {
-			w.startStreaming()
-		}
+	if w.body == nil && !w.streaming {
+		w.prepare(p, "")
 	}
 	if w.streaming {
 		return w.ResponseWriter.Write(p)
 	}
+	if len(p) == 0 {
+		return 0, nil
+	}
 	return w.body.Write(p)
+}
+
+func (w *injectWriter) WriteString(s string) (int, error) {
+	if w.body == nil && !w.streaming {
+		w.prepare(nil, s)
+	}
+	if w.streaming {
+		return io.WriteString(w.ResponseWriter, s)
+	}
+	if len(s) == 0 {
+		return 0, nil
+	}
+	return w.body.WriteString(s)
+}
+
+func (w *injectWriter) prepare(data []byte, text string) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	if len(data) == 0 && text == "" {
+		return
+	}
+	h := w.Header()
+	contentType := h.Get("Content-Type")
+	if _, set := h["Content-Type"]; !set && h.Get("Content-Encoding") == "" {
+		if data == nil {
+			// DetectContentType inspects at most 512 bytes.
+			data = []byte(text[:min(len(text), 512)])
+		}
+		contentType = http.DetectContentType(data)
+		h.Set("Content-Type", contentType)
+	}
+	mediaType, _, _ := strings.Cut(contentType, ";")
+	if !strings.EqualFold(strings.TrimSpace(mediaType), "text/html") ||
+		h.Get("Content-Encoding") != "" || w.status == http.StatusPartialContent ||
+		w.status < 200 || w.status == http.StatusNoContent || w.status == http.StatusNotModified {
+		w.startStreaming()
+		return
+	}
+	w.body = htmlBuffers.Get().(*bytes.Buffer)
+}
+
+func (w *injectWriter) releaseBuffer() {
+	if w.body.Cap() <= 64<<10 {
+		w.body.Reset()
+		htmlBuffers.Put(w.body)
+	}
+	w.body = nil
 }
 
 func (w *injectWriter) startStreaming() {
@@ -121,8 +162,12 @@ func (w *injectWriter) FlushError() error {
 			w.status = http.StatusOK
 		}
 		w.startStreaming()
-		if _, err := w.body.WriteTo(w.ResponseWriter); err != nil {
-			return err
+		if w.body != nil {
+			_, err := w.body.WriteTo(w.ResponseWriter)
+			w.releaseBuffer()
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return http.NewResponseController(w.ResponseWriter).Flush()
@@ -134,6 +179,11 @@ func (w *injectWriter) finish(script []byte) {
 	if w.streaming || w.status == 0 {
 		return
 	}
+	if w.body == nil {
+		w.ResponseWriter.WriteHeader(w.status)
+		return
+	}
+	defer w.releaseBuffer()
 	body := w.body.Bytes()
 	i := bytes.Index(body, []byte("</body>"))
 	if i >= 0 && w.Header().Get("Content-Length") != "" {
