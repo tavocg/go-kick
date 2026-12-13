@@ -262,3 +262,29 @@ func TestConcurrentSetDefault(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestHeaderCacheAfterRegistration(t *testing.T) {
+	l := registered(t, map[string]map[string]string{
+		"en": {"hello": "Hello"}, "es": {"hello": "Hola"},
+	})
+	header := "fr-CA,es;q=0.8"
+	old := l.Translator(header)
+	if got := old("hello"); got != "Hola" {
+		t.Fatalf("original match = %q", got)
+	}
+	if err := l.AddLanguages(map[string]map[string]string{"fr": {"hello": "Salut"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.Translator(header)("hello"); got != "Salut" {
+		t.Errorf("updated match = %q", got)
+	}
+	if got := old("hello"); got != "Hola" {
+		t.Errorf("saved match = %q", got)
+	}
+	if err := l.SetMaxHeaderBytes(4); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.Translator(header)("hello"); got != "Hello" {
+		t.Errorf("oversized, previously cached header matched %q", got)
+	}
+}

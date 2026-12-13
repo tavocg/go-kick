@@ -21,7 +21,7 @@ type Localizer struct {
 }
 
 type catalog struct {
-	matcher        language.Matcher
+	matcher        *cachedMatcher
 	languages      []bundle
 	maxHeaderBytes int
 }
@@ -145,9 +145,9 @@ func (l *Localizer) AddLanguages(bundles map[string]map[string]string) error {
 		entry.translation = translation{translate: m.translate, writeTo: m.writeTo}
 	}
 
-	var matcher language.Matcher
+	var matcher *cachedMatcher
 	if len(tags) > 1 {
-		matcher = language.NewMatcher(tags)
+		matcher = &cachedMatcher{matcher: language.NewMatcher(tags)}
 	}
 	l.snapshot.Store(&catalog{
 		matcher:        matcher,
@@ -198,7 +198,7 @@ func (c *catalog) selectTranslation(header string) translation {
 	}
 	index := 0
 	if header != "" && (c.maxHeaderBytes == 0 || len(header) <= c.maxHeaderBytes) && c.matcher != nil {
-		_, index = language.MatchStrings(c.matcher, header)
+		index = c.matcher.index(header)
 	}
 	return c.languages[index].translation
 }

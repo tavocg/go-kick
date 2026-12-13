@@ -1,6 +1,7 @@
 package localize
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -101,5 +102,47 @@ func BenchmarkTranslate(b *testing.B) {
 				translate("hello", data)
 			}
 		})
+	})
+}
+
+// Include both language negotiation and the translation that the caller receives.
+func BenchmarkRequestTranslation(b *testing.B) {
+	l := registered(b, benchmarkBundles())
+	mixed := []string{"en-US,en;q=0.9", "es-CR,es;q=0.9,en;q=0.8", "en", "es", "", "fr-CA,fr;q=0.8"}
+	varied := make([]string, 512)
+	for i := range varied {
+		varied[i] = fmt.Sprintf("es-CR,es;q=0.%03d,en;q=0.1", i+100)
+	}
+	for _, tc := range []struct {
+		name    string
+		headers []string
+	}{
+		{"Weighted", mixed[1:2]},
+		{"Mixed", mixed},
+		{"Varied", varied},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				benchmarkString = l.Translator(tc.headers[i])("plain")
+				i++
+				if i == len(tc.headers) {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkParallelNegotiation(b *testing.B) {
+	l := registered(b, benchmarkBundles())
+	b.ReportAllocs()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if l.Translator("es-CR,es;q=0.9,en;q=0.8")("plain") != "¡Hola!" {
+				b.Error("unexpected translation")
+			}
+		}
 	})
 }
